@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Composer screenshot",
+    "description": "Adds a screenshot button to the left of the composer: capture the screen, drag a region, and insert it into the current conversation as an image attachment."
+  }
+}

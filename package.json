@@ -1,0 +1,39 @@
+{
+  "name": "@local/composer-screenshot",
+  "version": "1.2.0",
+  "private": true,
+  "description": "Screenshot button in the DSH composer: select a screen region and insert it as an image attachment.",
+  "type": "module",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "README.md",
+    "icon.svg",
+    "native_capture.py"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-conversation"
+      ]
+    }
+  },
+  "scripts": {
+    "test": "node tests/host.test.mjs && python native_capture.py --self-test",
+    "check": "node --check index.js && node --check client.js && python -m py_compile native_capture.py"
+  }
+}

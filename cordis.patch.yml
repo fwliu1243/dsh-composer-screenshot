@@ -1,0 +1,3 @@
+- insert:
+    - id: composer-screenshot
+      name: '@local/composer-screenshot'
