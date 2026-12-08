@@ -69,6 +69,8 @@ def capture():
     previous = user32.GetForegroundWindow()
     left, top = user32.GetSystemMetrics(76), user32.GetSystemMetrics(77)
     width, height = user32.GetSystemMetrics(78), user32.GetSystemMetrics(79)
+    if width * height > 100_000_000:
+        raise RuntimeError('屏幕总分辨率过大，请减少显示器后重试')
     frozen = ImageGrab.grab(all_screens=True).convert('RGB')
     width, height = frozen.size
     root = tk.Tk()
@@ -185,7 +187,12 @@ if __name__ == '__main__':
         self_test()
     else:
         try:
-            result = capture()
+            import argparse, os
+            from process_guard import install_guard
+            parser = argparse.ArgumentParser()
+            parser.add_argument('--owner-pid', type=int, default=os.getppid())
+            args = parser.parse_args()
+            result = capture() if install_guard(args.owner_pid) else {'cancelled': True}
         except Exception as exc:
             result = {'error': str(exc)}
         print(json.dumps(result, ensure_ascii=True), flush=True)

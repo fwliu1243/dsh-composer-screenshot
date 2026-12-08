@@ -19,23 +19,31 @@ export function pythonExecutable() {
 }
 
 export function apply(ctx) {
-  let active = false;
+  let active = false, disposed = false, activeChild;
+  ctx.on?.('dispose', () => {
+    disposed = true;
+    if (activeChild && !activeChild.killed) activeChild.kill();
+  });
   ctx.connection.fetch.register({
     path: '/api/composer-screenshot/capture',
     methods: ['POST'],
     requestBody: 'buffered',
     async fetch(request) {
       const headers = { 'cache-control': 'no-store' };
+      if (disposed) return new Response(null, { status: 503, headers });
+      if (request.signal?.aborted) return new Response(null, { status: 204, headers });
       if (active) return new Response('截图窗口已打开，请先完成或取消。', { status: 409, headers });
       active = true;
       try {
-        const { stdout } = await run(pythonExecutable(), [selector], {
+        const pending = run(pythonExecutable(), [selector, '--owner-pid', String(process.pid)], {
           windowsHide: true,
           timeout: 180000,
           maxBuffer: 48 * 1024 * 1024,
           encoding: 'utf8',
           signal: request.signal,
         });
+        activeChild = pending.child;
+        const { stdout } = await pending;
         const result = JSON.parse(stdout.trim());
         if (result.cancelled) return new Response(null, { status: 204, headers });
         if (result.error) throw new Error(result.error);
@@ -45,9 +53,11 @@ export function apply(ctx) {
         if (!png.subarray(0, 8).equals(Buffer.from([137,80,78,71,13,10,26,10]))) throw new Error('截图图片格式无效');
         return new Response(png, { headers: { ...headers, 'content-type': 'image/png' } });
       } catch (error) {
+        if (disposed || error.name === 'AbortError') return new Response(null, { status: 204, headers });
         return new Response(error.killed ? '截图已超时，请重试。' : `截图失败：${error.message}`, { status: 500, headers });
       } finally {
         active = false;
+        activeChild = undefined;
       }
     },
   });

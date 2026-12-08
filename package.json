@@ -1,6 +1,6 @@
 {
   "name": "@local/composer-screenshot",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "private": true,
   "description": "Screenshot button in the DSH composer: select a screen region and insert it as an image attachment.",
   "type": "module",
@@ -18,7 +18,10 @@
     "locale/*.json",
     "README.md",
     "icon.svg",
-    "native_capture.py"
+    "native_capture.py",
+    "process_guard.py",
+    "LICENSE",
+    "CHANGELOG.md"
   ],
   "dsh": {
     "bundle": {
@@ -33,7 +36,12 @@
     }
   },
   "scripts": {
-    "test": "node tests/host.test.mjs && python native_capture.py --self-test",
-    "check": "node --check index.js && node --check client.js && python -m py_compile native_capture.py"
+    "test": "node tests/host.test.mjs && python native_capture.py --self-test && python tests/guard.test.py",
+    "check": "node --check index.js && node --check client.js && python -m py_compile native_capture.py process_guard.py"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/fwliu1243/dsh-composer-screenshot.git"
   }
 }

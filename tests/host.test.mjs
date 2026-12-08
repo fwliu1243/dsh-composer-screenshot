@@ -5,12 +5,14 @@ import { promisify } from 'node:util';
 
 // Replace the process boundary before importing the host, never open a screenshot UI.
 const originalExecFile = childProcess.execFile;
-let scenario;
+let scenario, dispose, killed = 0;
 const calls = [];
 function fakeExecFile() { throw new Error('must use promisified boundary'); }
-fakeExecFile[promisify.custom] = async (...args) => {
+fakeExecFile[promisify.custom] = (...args) => {
   calls.push(args);
-  return scenario(...args);
+  const result = Promise.resolve(scenario(...args));
+  result.child = { killed: false, kill() { this.killed = true; killed++; } };
+  return result;
 };
 childProcess.execFile = fakeExecFile;
 syncBuiltinESMExports();
@@ -18,7 +20,7 @@ try {
   const { apply, pythonExecutable } = await import('../index.js');
   assert.match(pythonExecutable(), /python(?:\.exe)?$/i);
   let route;
-  apply({ connection: { fetch: { register(value) { route = value; } } } });
+  apply({ on(event, fn) { assert.equal(event, 'dispose'); dispose = fn; }, connection: { fetch: { register(value) { route = value; } } } });
   assert.equal(route.path, '/api/composer-screenshot/capture');
   assert.deepEqual(route.methods, ['POST']);
   const request = () => new Request('http://localhost/api/composer-screenshot/capture', {method: 'POST'});
@@ -32,6 +34,7 @@ try {
   assert.equal(calls.at(-1)[2].windowsHide, true);
   assert.equal(calls.at(-1)[2].timeout, 180000);
   assert.ok(calls.at(-1)[2].signal instanceof AbortSignal);
+  assert.deepEqual(calls.at(-1)[1].slice(-2), ['--owner-pid', String(process.pid)]);
   scenario = async () => ({stdout: '{"cancelled":true}'});
   response = await route.fetch(request());
   assert.equal(response.status, 204);
@@ -58,7 +61,17 @@ try {
   assert.equal((await pending).status, 204);
   scenario = async () => ({stdout: '{"cancelled":true}'});
   assert.equal((await route.fetch(request())).status, 204, 'lock releases after cancellation/error');
-  console.log('PASS: host PNG response, no-store, subprocess options, cancel, native error, invalid output, timeout, concurrent lock, lock release');
+  const controller = new AbortController(); controller.abort();
+  const callCount = calls.length;
+  assert.equal((await route.fetch(new Request('http://localhost/api/composer-screenshot/capture', {method:'POST',signal:controller.signal}))).status, 204);
+  assert.equal(calls.length, callCount);
+  scenario = () => new Promise(resolve => { resolvePending = resolve; });
+  const shuttingDown = route.fetch(request());
+  dispose(); assert.equal(killed, 1);
+  resolvePending({stdout:'{"cancelled":true}'});
+  assert.equal((await shuttingDown).status, 204);
+  assert.equal((await route.fetch(request())).status, 503);
+  console.log('PASS: host PNG response, no-store, subprocess options, cancel, native error, invalid output, timeout, concurrent lock, lock release, aborted request, host disposal');
 } finally {
   childProcess.execFile = originalExecFile;
   syncBuiltinESMExports();
